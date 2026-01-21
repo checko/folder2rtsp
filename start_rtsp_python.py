@@ -84,15 +84,47 @@ def main():
     # Start MediaMTX
     print("[INFO] Starting MediaMTX...")
     mediamtx_cfg = f"/tmp/mediamtx_{os.getpid()}.yml"
+    # Bind to all interfaces using simple syntax
     with open(mediamtx_cfg, "w") as f:
-        f.write(f"logLevel: warning\nrtspAddress: :{RTSP_PORT}\nprotocols: [tcp, udp]\npaths:\n  all:\n    source: publisher\n")
+        f.write(f"logLevel: info\nrtspAddress: :{RTSP_PORT}\nprotocols: [tcp, udp]\npaths:\n  all:\n    source: publisher\n")
     
-    mediamtx = subprocess.Popen([MEDIAMTX_BIN, mediamtx_cfg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(2)
+    mediamtx = subprocess.Popen([MEDIAMTX_BIN, mediamtx_cfg], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    
+    # Wait for MediaMTX to actually start listening
+    print("[INFO] Waiting for MediaMTX to start...")
+    import socket
+    retries = 0
+    while retries < 20:
+        if mediamtx.poll() is not None:
+            print(f"[ERROR] MediaMTX process exited early with code {mediamtx.returncode}")
+            print("--- MediaMTX Output ---")
+            print(mediamtx.stdout.read())
+            print("-----------------------")
+            sys.exit(1)
+            
+        try:
+            # Check connection
+            with socket.create_connection(("127.0.0.1", RTSP_PORT), timeout=1):
+                break
+        except (ConnectionRefusedError, OSError):
+            time.sleep(0.5)
+            retries += 1
+    else:
+        print("[ERROR] MediaMTX failed to start listening (timeout)!")
+        mediamtx.terminate()
+        print("--- MediaMTX Output ---")
+        print(mediamtx.stdout.read())
+        print("-----------------------")
+        sys.exit(1)
+            
+    print("[INFO] MediaMTX is ready.")
     
     # Start Encoder (Persistent)
     print("[INFO] Starting Persistent Encoder...")
-    encoder = subprocess.Popen(ENCODER_CMD, stdin=subprocess.PIPE)
+    # Encoder also needs to connect to 127.0.0.1
+    cmd = list(ENCODER_CMD)
+    cmd[-1] = f"rtsp://127.0.0.1:{RTSP_PORT}/{MOUNT_PATH}"
+    encoder = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     
     loop_count = 1
     idx = 0
