@@ -30,11 +30,11 @@ ENCODER_CMD = [
     "-framerate", "30",
     "-i", "-",                  # Read from Stdin
     "-c:v", "libx264",
-    "-preset", "ultrafast",
+    "-preset", "veryfast",      # Better quality than ultrafast, still low latency
     "-tune", "zerolatency",
-    "-b:v", "2000k",
-    "-maxrate", "2500k",
-    "-bufsize", "5000k",
+    "-b:v", "6000k",            # Increased from 2000k to 6000k for 1080p
+    "-maxrate", "8000k",
+    "-bufsize", "12000k",
     "-g", "60",                 # Keyframe every 2 seconds
     "-f", "rtsp",
     "-rtsp_transport", "tcp",
