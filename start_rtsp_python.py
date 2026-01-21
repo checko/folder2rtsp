@@ -16,7 +16,9 @@ from pathlib import Path
 # Configuration
 RTSP_PORT = 8554
 MOUNT_PATH = "stream"
-MEDIAMTX_DIR = os.path.expanduser("~/.local/mediamtx")
+# Determine local directory for MediaMTX
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+MEDIAMTX_DIR = os.path.join(SCRIPT_DIR, "mediamtx")
 MEDIAMTX_BIN = os.path.join(MEDIAMTX_DIR, "mediamtx")
 
 # FFmpeg Encoder Command (Persistent)
@@ -67,7 +69,46 @@ def decode_video_to_pipe(video_path, pipe_handle):
     process = subprocess.Popen(cmd, stdout=pipe_handle, stderr=subprocess.PIPE)
     return process
 
+def ensure_mediamtx():
+    if os.path.exists(MEDIAMTX_BIN):
+        return
+
+    print(f"[INFO] Downloading MediaMTX to {MEDIAMTX_DIR}...")
+    os.makedirs(MEDIAMTX_DIR, exist_ok=True)
+    
+    # Detect architecture
+    arch = os.uname().machine
+    if arch == "x86_64":
+        arch_name = "linux_amd64"
+    elif arch in ("aarch64", "arm64"):
+        arch_name = "linux_arm64v8"
+    elif arch.startswith("arm"):
+        arch_name = "linux_armv7"
+    else:
+        print(f"[ERROR] Unsupported architecture: {arch}")
+        sys.exit(1)
+        
+    version = "v1.9.3"
+    url = f"https://github.com/bluenviron/mediamtx/releases/download/{version}/mediamtx_{version}_{arch_name}.tar.gz"
+    
+    import urllib.request
+    import tarfile
+    
+    tar_path = os.path.join(MEDIAMTX_DIR, "mediamtx.tar.gz")
+    try:
+        urllib.request.urlretrieve(url, tar_path)
+        with tarfile.open(tar_path, "r:gz") as tar:
+            tar.extractall(path=MEDIAMTX_DIR)
+        os.remove(tar_path)
+        os.chmod(MEDIAMTX_BIN, 0o755)
+        print("[INFO] MediaMTX installed successfully.")
+    except Exception as e:
+        print(f"[ERROR] Failed to download/install MediaMTX: {e}")
+        sys.exit(1)
+
 def main():
+    ensure_mediamtx()
+
     if len(sys.argv) < 2:
         video_dir = "."
     else:
